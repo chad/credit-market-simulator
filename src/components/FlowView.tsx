@@ -9,6 +9,7 @@ import {
   useNodesState,
   useEdgesState,
   ConnectionLineType,
+  useReactFlow,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { MarketSimulator } from '../lib/marketSimulator';
@@ -109,49 +110,61 @@ export function FlowView({ simulator, eventBus, onSwitchToMarket }: FlowViewProp
     switch (event.type) {
       case 'CreditApplied':
         if (showInfoFlows) {
-          createParticle('borrowers', 'originator', 'info', 'Application');
+          // Application goes from borrowers to a specific originator
+          // But we don't know which one from this event, so skip for now
         }
         break;
 
       case 'CreditDecisioned':
         if (event.approved && showMoneyFlows) {
-          createParticle(event.originatorId, 'borrowers', 'money', 'Loan', event.apr);
+          // Loan disbursement: originator -> borrowers
+          createParticle(event.originatorId, 'borrowers', 'money', '$');
         }
         break;
 
       case 'PaymentPosted':
         if (showMoneyFlows) {
-          createParticle('borrowers', event.servicerId, 'money', 'Payment', event.amount);
+          // Payment: borrowers -> servicer
+          createParticle('borrowers', event.servicerId, 'money', '$');
         }
         break;
 
       case 'BureauReportReady':
         if (showInfoFlows) {
-          createParticle('servicer', 'bureau', 'info', 'Report');
+          // Bureau report: need to know which servicer, but this is scheduled so skip
         }
         break;
 
       case 'BureauUpdated':
         if (showInfoFlows) {
-          createParticle('bureau', 'borrowers', 'info', `Score: ${event.score}`);
+          // Score update: bureau -> borrowers (info flow)
+          createParticle('bureau', 'borrowers', 'info', '📊');
         }
         break;
 
       case 'LoansSecuritized':
         if (showMoneyFlows) {
-          createParticle('originator', 'securitizer', 'money', `${event.loanIds.length} loans`);
+          // Loans moving: originator(s) -> securitizer
+          // This event has loanIds but not originator, so we'd need to look them up
+          // For now, just show generic flow from first originator
+          const state = simulator.getState();
+          if (state.originatorMetrics.length > 0) {
+            createParticle(state.originatorMetrics[0].id, 'securitizer', 'money', '📦');
+          }
         }
         break;
 
       case 'InvestorSubscribed':
         if (showMoneyFlows) {
-          createParticle(event.investorId, 'securitizer', 'money', 'Investment', event.amount);
+          // Investment: investor -> securitizer
+          createParticle(event.investorId, 'securitizer', 'money', '$');
         }
         break;
 
       case 'SecurityDistribution':
         if (showMoneyFlows) {
-          createParticle('securitizer', event.investorId, 'money', 'Distribution', event.interest + event.principal);
+          // Distribution: securitizer -> investor
+          createParticle('securitizer', event.investorId, 'money', '$');
         }
         break;
     }
@@ -264,10 +277,9 @@ export function FlowView({ simulator, eventBus, onSwitchToMarket }: FlowViewProp
               }
             }}
           />
+          {/* Particle overlay - inside ReactFlow */}
+          <ParticleOverlay particles={particles} nodes={nodes} />
         </ReactFlow>
-
-        {/* Particle overlay */}
-        <ParticleLayer particles={particles} nodes={nodes} />
 
         {/* Legend */}
         <div style={{ position: 'absolute', top: '1rem', left: '1rem', zIndex: 10 }}>
@@ -290,8 +302,11 @@ export function FlowView({ simulator, eventBus, onSwitchToMarket }: FlowViewProp
   );
 }
 
-// Particle rendering layer
-function ParticleLayer({ particles, nodes }: { particles: FlowParticle[]; nodes: Node[] }) {
+// Particle overlay component that uses React Flow's viewport
+function ParticleOverlay({ particles, nodes }: { particles: FlowParticle[]; nodes: Node[] }) {
+  const { getViewport } = useReactFlow();
+  const viewport = getViewport();
+
   return (
     <svg
       style={{
@@ -301,48 +316,9 @@ function ParticleLayer({ particles, nodes }: { particles: FlowParticle[]; nodes:
         width: '100%',
         height: '100%',
         pointerEvents: 'none',
-        zIndex: 5,
+        zIndex: 1000,
       }}
     >
-      {particles.map((particle) => {
-        const sourceNode = nodes.find((n) => n.id === particle.sourceId);
-        const targetNode = nodes.find((n) => n.id === particle.targetId);
-
-        if (!sourceNode || !targetNode) return null;
-
-        // Calculate particle position along path
-        const x = sourceNode.position.x + (targetNode.position.x - sourceNode.position.x) * particle.progress + 100;
-        const y = sourceNode.position.y + (targetNode.position.y - sourceNode.position.y) * particle.progress + 40;
-
-        const color = particle.type === 'money' ? '#10b981' : '#8b5cf6';
-
-        return (
-          <g key={particle.id}>
-            <circle
-              cx={x}
-              cy={y}
-              r={6}
-              fill={color}
-              opacity={0.8}
-              filter="url(#glow)"
-            />
-            {particle.label && (
-              <text
-                x={x}
-                y={y - 12}
-                fill={color}
-                fontSize="10"
-                fontWeight="600"
-                textAnchor="middle"
-              >
-                {particle.label}
-              </text>
-            )}
-          </g>
-        );
-      })}
-
-      {/* Glow filter */}
       <defs>
         <filter id="glow">
           <feGaussianBlur stdDeviation="2" result="coloredBlur" />
@@ -352,6 +328,50 @@ function ParticleLayer({ particles, nodes }: { particles: FlowParticle[]; nodes:
           </feMerge>
         </filter>
       </defs>
+
+      {particles.map((particle) => {
+        const sourceNode = nodes.find((n) => n.id === particle.sourceId);
+        const targetNode = nodes.find((n) => n.id === particle.targetId);
+
+        if (!sourceNode || !targetNode) return null;
+
+        // Calculate particle position in flow coordinate space
+        const flowX = sourceNode.position.x + (targetNode.position.x - sourceNode.position.x) * particle.progress;
+        const flowY = sourceNode.position.y + (targetNode.position.y - sourceNode.position.y) * particle.progress;
+
+        // Apply viewport transform (zoom and pan) to convert to screen coordinates
+        // Add node center offsets (nodes are ~180x80, so center is roughly +90, +40)
+        const screenX = flowX * viewport.zoom + viewport.x + 90 * viewport.zoom;
+        const screenY = flowY * viewport.zoom + viewport.y + 40 * viewport.zoom;
+
+        const color = particle.type === 'money' ? '#10b981' : '#8b5cf6';
+        const radius = 6 * viewport.zoom;
+
+        return (
+          <g key={particle.id}>
+            <circle
+              cx={screenX}
+              cy={screenY}
+              r={Math.max(4, radius)}
+              fill={color}
+              opacity={0.8}
+              filter="url(#glow)"
+            />
+            {particle.label && viewport.zoom > 0.5 && (
+              <text
+                x={screenX}
+                y={screenY - 12 * viewport.zoom}
+                fill={color}
+                fontSize={Math.max(9, 10 * viewport.zoom)}
+                fontWeight="600"
+                textAnchor="middle"
+              >
+                {particle.label}
+              </text>
+            )}
+          </g>
+        );
+      })}
     </svg>
   );
 }
