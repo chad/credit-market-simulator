@@ -9,6 +9,7 @@ import { MarketHistoryChart } from './components/MarketHistoryChart';
 import { SecuritizationControls } from './components/SecuritizationControls';
 import { SecuritizationOverview } from './components/SecuritizationOverview';
 import { InvestorDashboard } from './components/InvestorDashboard';
+import { BorrowerSegmentView } from './components/BorrowerSegmentView';
 
 // Initialize market simulator
 const marketSim = new MarketSimulator();
@@ -164,6 +165,13 @@ export function MarketApp({ onSwitchToIndividual }: MarketAppProps) {
               <div className="card">
                 <h2>Lender Comparison</h2>
                 <OriginatorComparison originators={state?.originatorMetrics || []} />
+              </div>
+
+              <div className="card">
+                <BorrowerSegmentView
+                  borrowers={marketSim.getBorrowers()}
+                  bureau={marketSim.getBureau()}
+                />
               </div>
 
               <div className="card">
