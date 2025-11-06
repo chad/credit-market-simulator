@@ -10,6 +10,7 @@ import { SecuritizationControls } from './components/SecuritizationControls';
 import { SecuritizationOverview } from './components/SecuritizationOverview';
 import { InvestorDashboard } from './components/InvestorDashboard';
 import { BorrowerSegmentView } from './components/BorrowerSegmentView';
+import { FlowView } from './components/FlowView';
 
 // Initialize market simulator
 const marketSim = new MarketSimulator();
@@ -22,6 +23,7 @@ export function MarketApp({ onSwitchToIndividual }: MarketAppProps) {
   const [state, setState] = useState<MarketSimulatorState | null>(null);
   const [isRunning, setIsRunning] = useState(false);
   const [isInitialized, setIsInitialized] = useState(false);
+  const [showFlowView, setShowFlowView] = useState(false);
 
   // Subscribe to market state changes
   useEffect(() => {
@@ -60,26 +62,55 @@ export function MarketApp({ onSwitchToIndividual }: MarketAppProps) {
 
   const history = marketSim.getMarketHistory();
 
+  // Show flow visualization if toggled
+  if (showFlowView && isInitialized) {
+    return (
+      <FlowView
+        simulator={marketSim}
+        eventBus={marketSim.getEventBus()}
+        onSwitchToMarket={() => setShowFlowView(false)}
+      />
+    );
+  }
+
   return (
     <div className="app">
       <header className="header">
         <h1>Credit Market Simulator</h1>
         <p>Explore the entire consumer credit supply chain with multiple participants</p>
-        <button
-          onClick={onSwitchToIndividual}
-          style={{
-            marginTop: '0.5rem',
-            padding: '0.5rem 1rem',
-            background: 'rgba(255,255,255,0.2)',
-            border: '1px solid white',
-            color: 'white',
-            borderRadius: '6px',
-            cursor: 'pointer',
-            fontSize: '0.9rem',
-          }}
-        >
-          ← Switch to Individual View
-        </button>
+        <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.5rem' }}>
+          <button
+            onClick={onSwitchToIndividual}
+            style={{
+              padding: '0.5rem 1rem',
+              background: 'rgba(255,255,255,0.2)',
+              border: '1px solid white',
+              color: 'white',
+              borderRadius: '6px',
+              cursor: 'pointer',
+              fontSize: '0.9rem',
+            }}
+          >
+            ← Individual View
+          </button>
+          {isInitialized && (
+            <button
+              onClick={() => setShowFlowView(true)}
+              style={{
+                padding: '0.5rem 1rem',
+                background: 'rgba(255,255,255,0.3)',
+                border: '1px solid white',
+                color: 'white',
+                borderRadius: '6px',
+                cursor: 'pointer',
+                fontSize: '0.9rem',
+                fontWeight: 600,
+              }}
+            >
+              🔀 Flow Visualization
+            </button>
+          )}
+        </div>
       </header>
 
       <div className="main-content">
