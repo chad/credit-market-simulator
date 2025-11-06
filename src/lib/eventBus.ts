@@ -1,5 +1,8 @@
 import { DomainEvent } from './types';
 
+// Re-export DomainEvent for convenience
+export type { DomainEvent } from './types';
+
 export class EventBus {
   private queue: { deliverAtMonth: number; event: DomainEvent }[] = [];
   private handlers: ((e: DomainEvent) => void)[] = [];
