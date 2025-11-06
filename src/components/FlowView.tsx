@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ReactFlow,
   Node,
@@ -182,7 +182,7 @@ export function FlowView({ simulator, eventBus, onSwitchToMarket }: FlowViewProp
             data: {
               ...node.data,
               count: state.borrowerCount,
-              avgScore: Math.round(state.marketMetrics?.avgCreditScore || 680),
+              avgScore: Math.round(state.marketMetrics?.averageScore || 680),
             },
           };
         }
@@ -267,7 +267,7 @@ export function FlowView({ simulator, eventBus, onSwitchToMarket }: FlowViewProp
         </ReactFlow>
 
         {/* Particle overlay */}
-        <ParticleLayer particles={particles} nodes={nodes} edges={edges} />
+        <ParticleLayer particles={particles} nodes={nodes} />
 
         {/* Legend */}
         <div style={{ position: 'absolute', top: '1rem', left: '1rem', zIndex: 10 }}>
@@ -291,7 +291,7 @@ export function FlowView({ simulator, eventBus, onSwitchToMarket }: FlowViewProp
 }
 
 // Particle rendering layer
-function ParticleLayer({ particles, nodes, edges }: { particles: FlowParticle[]; nodes: Node[]; edges: Edge[] }) {
+function ParticleLayer({ particles, nodes }: { particles: FlowParticle[]; nodes: Node[] }) {
   return (
     <svg
       style={{
@@ -368,7 +368,7 @@ function createInitialNodes(simulator: MarketSimulator): Node[] {
     position: { x: 100, y: 300 },
     data: {
       count: state.borrowerCount,
-      avgScore: Math.round(state.marketMetrics?.avgCreditScore || 680),
+      avgScore: Math.round(state.marketMetrics?.averageScore || 680),
     },
   });
 
@@ -379,7 +379,7 @@ function createInitialNodes(simulator: MarketSimulator): Node[] {
       id: orig.id,
       type: 'originator',
       position: { x: 400, y: originatorY[idx] },
-      data: orig,
+      data: orig as unknown as Record<string, unknown>,
     });
   });
 
@@ -390,7 +390,7 @@ function createInitialNodes(simulator: MarketSimulator): Node[] {
     position: { x: 400, y: 600 },
     data: {
       totalRecords: state.borrowerCount,
-      avgScore: Math.round(state.marketMetrics?.avgCreditScore || 680),
+      avgScore: Math.round(state.marketMetrics?.averageScore || 680),
     },
   });
 
@@ -427,7 +427,7 @@ function createInitialNodes(simulator: MarketSimulator): Node[] {
         id: inv.id,
         type: 'investor',
         position: { x: 1300, y: investorY[idx] },
-        data: inv,
+        data: inv as unknown as Record<string, unknown>,
       });
     });
   }

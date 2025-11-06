@@ -357,6 +357,14 @@ export class MarketSimulator {
     return Array.from(this.borrowers.values());
   }
 
+  getBureau(): Bureau {
+    return this.bureau;
+  }
+
+  getEventBus(): EventBus {
+    return this.bus;
+  }
+
   getAllLoans(): Loan[] {
     return Array.from(this.originators.values()).flatMap(o => o.allLoans());
   }
