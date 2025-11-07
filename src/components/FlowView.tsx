@@ -21,6 +21,9 @@ import { ServicerNode } from './flow-nodes/ServicerNode';
 import { SecuritizerNode } from './flow-nodes/SecuritizerNode';
 import { InvestorNode } from './flow-nodes/InvestorNode';
 import { RegulatorNode } from './flow-nodes/RegulatorNode';
+import { CollectionsNode } from './flow-nodes/CollectionsNode';
+import { RatingAgencyNode } from './flow-nodes/RatingAgencyNode';
+import { PaymentProcessorNode } from './flow-nodes/PaymentProcessorNode';
 import { FlowLegend } from './FlowLegend';
 import { FlowControls } from './FlowControls';
 
@@ -32,6 +35,9 @@ const nodeTypes = {
   securitizer: SecuritizerNode,
   investor: InvestorNode,
   regulator: RegulatorNode,
+  collections: CollectionsNode,
+  ratingAgency: RatingAgencyNode,
+  paymentProcessor: PaymentProcessorNode,
 };
 
 interface FlowViewProps {
@@ -303,6 +309,9 @@ export function FlowView({ simulator, eventBus, onSwitchToMarket }: FlowViewProp
                 case 'securitizer': return '#f59e0b';
                 case 'investor': return '#ec4899';
                 case 'regulator': return '#1e40af';
+                case 'collections': return '#dc2626';
+                case 'ratingAgency': return '#7c3aed';
+                case 'paymentProcessor': return '#0891b2';
                 default: return '#6b7280';
               }
             }}
@@ -422,49 +431,72 @@ function ParticleOverlay({ particles, nodes }: { particles: FlowParticle[]; node
 }
 
 // Create initial nodes based on simulator state
+// Layout: Vertical layers showing the complete credit system
 function createInitialNodes(simulator: MarketSimulator): Node[] {
   const state = simulator.getState();
   const nodes: Node[] = [];
 
-  // Borrower Pool
+  // LAYER 0 (Top): Regulators - watching everyone
+  nodes.push({
+    id: 'regulator',
+    type: 'regulator',
+    position: { x: 700, y: 0 },
+    data: {
+      name: 'Regulatory Oversight',
+      watching: ['CFPB', 'SEC', 'FDIC/OCC', 'FTC', 'State AGs'],
+    },
+  });
+
+  // LAYER 1: Borrowers (left side)
   nodes.push({
     id: 'borrowers',
     type: 'borrowerPool',
-    position: { x: 100, y: 300 },
+    position: { x: 100, y: 200 },
     data: {
       count: state.borrowerCount,
       avgScore: Math.round(state.marketMetrics?.averageScore || 680),
     },
   });
 
-  // Originators
-  const originatorY = [150, 300, 450];
-  state.originatorMetrics.forEach((orig, idx) => {
-    nodes.push({
-      id: orig.id,
-      type: 'originator',
-      position: { x: 400, y: originatorY[idx] },
-      data: orig as unknown as Record<string, unknown>,
-    });
-  });
-
-  // Bureau
+  // LAYER 1: Bureau (right side) - connects to borrowers and lenders
   nodes.push({
     id: 'bureau',
     type: 'bureau',
-    position: { x: 400, y: 600 },
+    position: { x: 1300, y: 200 },
     data: {
       totalRecords: state.borrowerCount,
       avgScore: Math.round(state.marketMetrics?.averageScore || 680),
     },
   });
 
-  // Servicers (one per originator)
+  // LAYER 2: Payment Processor (between borrowers and servicers)
+  nodes.push({
+    id: 'paymentProcessor',
+    type: 'paymentProcessor',
+    position: { x: 300, y: 400 },
+    data: {
+      name: 'Payment Processor',
+      paymentsProcessed: state.marketMetrics?.paymentsThisMonth || 0,
+    },
+  });
+
+  // LAYER 2: Originators (Lenders)
+  const originatorY = [350, 450, 550];
+  state.originatorMetrics.forEach((orig, idx) => {
+    nodes.push({
+      id: orig.id,
+      type: 'originator',
+      position: { x: 600, y: originatorY[idx] },
+      data: orig as unknown as Record<string, unknown>,
+    });
+  });
+
+  // LAYER 3: Servicers
   state.originatorMetrics.forEach((orig, idx) => {
     nodes.push({
       id: `SERV_${orig.id}`,
       type: 'servicer',
-      position: { x: 700, y: originatorY[idx] },
+      position: { x: 900, y: originatorY[idx] },
       data: {
         id: `SERV_${orig.id}`,
         name: `Servicer ${orig.name}`,
@@ -473,129 +505,323 @@ function createInitialNodes(simulator: MarketSimulator): Node[] {
     });
   });
 
-  // Securitizer (if enabled)
-  if (state.securitizationEnabled) {
-    nodes.push({
-      id: 'securitizer',
-      type: 'securitizer',
-      position: { x: 1000, y: 300 },
-      data: {
-        securities: state.securities.length,
-        activeSecurities: state.securities.filter(s => s.status === 'Active').length,
-      },
-    });
+  // LAYER 3: Collections (for defaulted loans)
+  nodes.push({
+    id: 'collections',
+    type: 'collections',
+    position: { x: 900, y: 700 },
+    data: {
+      name: 'Collections',
+      accountsInCollections: state.marketMetrics?.defaultedLoans || 0,
+      totalDebt: Math.round((state.marketMetrics?.totalPrincipalOutstanding || 0) * (state.marketMetrics?.defaultRate || 0)),
+    },
+  });
 
-    // Investors
-    const investorY = [100, 200, 300, 400, 500];
+  // LAYER 4: Securitizer (always show, even if not enabled)
+  nodes.push({
+    id: 'securitizer',
+    type: 'securitizer',
+    position: { x: 1200, y: 450 },
+    data: {
+      securities: state.securities.length,
+      activeSecurities: state.securities.filter(s => s.status === 'Active').length,
+    },
+  });
+
+  // LAYER 4: Rating Agencies (evaluate securities)
+  nodes.push({
+    id: 'ratingAgency',
+    type: 'ratingAgency',
+    position: { x: 1500, y: 450 },
+    data: {
+      name: 'Rating Agencies',
+      securitiesRated: state.securities.length,
+    },
+  });
+
+  // LAYER 5: Investors (always show, even if not enabled)
+  const investorY = [600, 650, 700, 750, 800];
+  if (state.investors.length > 0) {
     state.investors.forEach((inv, idx) => {
       nodes.push({
         id: inv.id,
         type: 'investor',
-        position: { x: 1300, y: investorY[idx] },
+        position: { x: 1200, y: investorY[idx] },
         data: inv as unknown as Record<string, unknown>,
+      });
+    });
+  } else {
+    // Show placeholder investors even if securitization not enabled
+    const placeholderInvestors = [
+      { id: 'INV_PENSION', name: 'Pension Funds' },
+      { id: 'INV_INSURANCE', name: 'Insurance Cos' },
+      { id: 'INV_MUTUAL', name: 'Mutual Funds' },
+    ];
+    placeholderInvestors.forEach((inv, idx) => {
+      nodes.push({
+        id: inv.id,
+        type: 'investor',
+        position: { x: 1200, y: investorY[idx] },
+        data: {
+          id: inv.id,
+          name: inv.name,
+          totalInvested: 0,
+          totalCash: 0,
+        },
       });
     });
   }
 
-  // Regulator
-  nodes.push({
-    id: 'regulator',
-    type: 'regulator',
-    position: { x: 550, y: 750 },
-    data: {
-      name: 'Regulatory Oversight',
-      watching: ['ECOA', 'FCRA', 'TILA'],
-    },
-  });
-
   return nodes;
 }
 
-// Create initial edges
+// Create initial edges - showing complete credit system flows
 function createInitialEdges(simulator: MarketSimulator): Edge[] {
   const state = simulator.getState();
   const edges: Edge[] = [];
 
-  // Borrowers to Originators (applications/disbursements)
+  // === INFORMATION FLOWS (purple, dashed) ===
+
+  // Bureau ← Borrowers (disputes, identity verification)
+  edges.push({
+    id: 'borrowers-bureau-info',
+    source: 'borrowers',
+    target: 'bureau',
+    type: 'smoothstep',
+    animated: true,
+    style: { stroke: '#8b5cf6', strokeWidth: 1, strokeDasharray: '5,5' },
+    label: 'disputes',
+  });
+
+  // Originators ← Bureau (credit pulls - happens BEFORE loan origination)
+  state.originatorMetrics.forEach((orig) => {
+    edges.push({
+      id: `bureau-${orig.id}-pull`,
+      source: 'bureau',
+      target: orig.id,
+      type: 'smoothstep',
+      animated: true,
+      style: { stroke: '#8b5cf6', strokeWidth: 2, strokeDasharray: '5,5' },
+      label: 'credit pull',
+    });
+  });
+
+  // Servicers ↔ Bureau (bidirectional: reports + pulls for modifications)
+  state.originatorMetrics.forEach((orig) => {
+    edges.push({
+      id: `SERV_${orig.id}-bureau-report`,
+      source: `SERV_${orig.id}`,
+      target: 'bureau',
+      type: 'smoothstep',
+      animated: true,
+      style: { stroke: '#8b5cf6', strokeWidth: 1, strokeDasharray: '5,5' },
+      label: 'reports',
+    });
+    edges.push({
+      id: `bureau-SERV_${orig.id}-pull`,
+      source: 'bureau',
+      target: `SERV_${orig.id}`,
+      type: 'smoothstep',
+      style: { stroke: '#8b5cf6', strokeWidth: 1, strokeDasharray: '5,5', opacity: 0.5 },
+    });
+  });
+
+  // Securitizer → Rating Agencies (loan data for ratings)
+  edges.push({
+    id: 'securitizer-ratingAgency',
+    source: 'securitizer',
+    target: 'ratingAgency',
+    type: 'smoothstep',
+    animated: true,
+    style: { stroke: '#7c3aed', strokeWidth: 1, strokeDasharray: '5,5' },
+    label: 'loan data',
+  });
+
+  // Rating Agencies → Investors (ratings influence buying decisions)
+  const investorIds = state.investors.length > 0
+    ? state.investors.map(inv => inv.id)
+    : ['INV_PENSION', 'INV_INSURANCE', 'INV_MUTUAL'];
+
+  investorIds.forEach((invId) => {
+    edges.push({
+      id: `ratingAgency-${invId}`,
+      source: 'ratingAgency',
+      target: invId,
+      type: 'smoothstep',
+      style: { stroke: '#7c3aed', strokeWidth: 1, strokeDasharray: '5,5', opacity: 0.6 },
+      label: 'ratings',
+    });
+  });
+
+  // === MONEY FLOWS (solid lines, green/blue) ===
+
+  // Borrowers → Originators (loan applications)
   state.originatorMetrics.forEach((orig) => {
     edges.push({
       id: `borrowers-${orig.id}`,
       source: 'borrowers',
       target: orig.id,
       type: 'smoothstep',
-      animated: false,
       style: { stroke: '#3b82f6', strokeWidth: 2 },
+      label: 'apply',
     });
   });
 
-  // Originators to Servicers
+  // Originators → Borrowers (loan disbursement - opposite direction)
+  state.originatorMetrics.forEach((orig) => {
+    edges.push({
+      id: `${orig.id}-borrowers-disburse`,
+      source: orig.id,
+      target: 'borrowers',
+      type: 'smoothstep',
+      style: { stroke: '#10b981', strokeWidth: 2 },
+      label: 'loan $',
+    });
+  });
+
+  // Borrowers → Payment Processor (monthly payments)
+  edges.push({
+    id: 'borrowers-paymentProcessor',
+    source: 'borrowers',
+    target: 'paymentProcessor',
+    type: 'smoothstep',
+    style: { stroke: '#0891b2', strokeWidth: 2 },
+    label: 'payments',
+  });
+
+  // Payment Processor → Servicers (ACH/card network settlement)
+  state.originatorMetrics.forEach((orig) => {
+    edges.push({
+      id: `paymentProcessor-SERV_${orig.id}`,
+      source: 'paymentProcessor',
+      target: `SERV_${orig.id}`,
+      type: 'smoothstep',
+      style: { stroke: '#0891b2', strokeWidth: 2 },
+    });
+  });
+
+  // Originators → Servicers (loan transfer for servicing)
   state.originatorMetrics.forEach((orig) => {
     edges.push({
       id: `${orig.id}-SERV_${orig.id}`,
       source: orig.id,
       target: `SERV_${orig.id}`,
       type: 'smoothstep',
-      style: { stroke: '#10b981', strokeWidth: 2 },
+      style: { stroke: '#10b981', strokeWidth: 1, opacity: 0.5 },
+      label: 'servicing',
     });
   });
 
-  // Servicers to Bureau (info)
+  // Servicers → Collections (defaulted loans)
   state.originatorMetrics.forEach((orig) => {
     edges.push({
-      id: `SERV_${orig.id}-bureau`,
+      id: `SERV_${orig.id}-collections`,
       source: `SERV_${orig.id}`,
-      target: 'bureau',
+      target: 'collections',
       type: 'smoothstep',
-      animated: true,
-      style: { stroke: '#8b5cf6', strokeWidth: 1, strokeDasharray: '5,5' },
+      style: { stroke: '#dc2626', strokeWidth: 1, strokeDasharray: '3,3' },
+      label: 'defaults',
     });
   });
 
-  // Bureau to Originators (info)
+  // Collections → Servicers → Investors (recovery proceeds)
+  edges.push({
+    id: 'collections-recovery',
+    source: 'collections',
+    target: 'securitizer',
+    type: 'smoothstep',
+    style: { stroke: '#dc2626', strokeWidth: 1, opacity: 0.5 },
+    label: 'recovery $',
+  });
+
+  // Servicers → Securitizer (loan pools for securitization)
   state.originatorMetrics.forEach((orig) => {
     edges.push({
-      id: `bureau-${orig.id}`,
-      source: 'bureau',
+      id: `SERV_${orig.id}-securitizer`,
+      source: `SERV_${orig.id}`,
+      target: 'securitizer',
+      type: 'smoothstep',
+      style: { stroke: '#f59e0b', strokeWidth: 2 },
+      label: 'loan pool',
+    });
+  });
+
+  // Securitizer → Investors (securities issuance)
+  investorIds.forEach((invId) => {
+    edges.push({
+      id: `securitizer-${invId}`,
+      source: 'securitizer',
+      target: invId,
+      type: 'smoothstep',
+      style: { stroke: '#ec4899', strokeWidth: 2 },
+      label: 'ABS',
+    });
+  });
+
+  // === CAPITAL RECYCLING LOOP (this is the key!) ===
+  // Investors → Securitizer (capital to buy loan pools)
+  investorIds.forEach((invId) => {
+    edges.push({
+      id: `${invId}-securitizer-capital`,
+      source: invId,
+      target: 'securitizer',
+      type: 'smoothstep',
+      style: { stroke: '#22c55e', strokeWidth: 3, strokeDasharray: '10,5' },
+      label: 'capital $$$',
+    });
+  });
+
+  // Securitizer → Originators (capital flows back to lenders)
+  state.originatorMetrics.forEach((orig) => {
+    edges.push({
+      id: `securitizer-${orig.id}-capital`,
+      source: 'securitizer',
       target: orig.id,
       type: 'smoothstep',
-      style: { stroke: '#8b5cf6', strokeWidth: 1, strokeDasharray: '5,5' },
+      style: { stroke: '#22c55e', strokeWidth: 3, strokeDasharray: '10,5' },
+      label: 'new capital',
     });
   });
 
-  // Securitization edges (if enabled)
-  if (state.securitizationEnabled) {
-    // Originators to Securitizer
-    state.originatorMetrics.forEach((orig) => {
-      edges.push({
-        id: `${orig.id}-securitizer`,
-        source: orig.id,
-        target: 'securitizer',
-        type: 'smoothstep',
-        style: { stroke: '#f59e0b', strokeWidth: 2 },
-      });
-    });
-
-    // Securitizer to Investors
-    state.investors.forEach((inv) => {
-      edges.push({
-        id: `securitizer-${inv.id}`,
-        source: 'securitizer',
-        target: inv.id,
-        type: 'smoothstep',
-        style: { stroke: '#ec4899', strokeWidth: 2 },
-      });
-    });
-  }
-
-  // Regulator oversight (dashed connections)
+  // === REGULATORY OVERSIGHT (watching everyone) ===
+  // Regulator → All Originators (CFPB examinations)
   state.originatorMetrics.forEach((orig) => {
     edges.push({
-      id: `${orig.id}-regulator`,
-      source: orig.id,
-      target: 'regulator',
+      id: `regulator-${orig.id}`,
+      source: 'regulator',
+      target: orig.id,
       type: 'smoothstep',
       style: { stroke: '#1e40af', strokeWidth: 1, strokeDasharray: '5,5', opacity: 0.3 },
     });
+  });
+
+  // Regulator → All Servicers (CFPB supervision)
+  state.originatorMetrics.forEach((orig) => {
+    edges.push({
+      id: `regulator-SERV_${orig.id}`,
+      source: 'regulator',
+      target: `SERV_${orig.id}`,
+      type: 'smoothstep',
+      style: { stroke: '#1e40af', strokeWidth: 1, strokeDasharray: '5,5', opacity: 0.3 },
+    });
+  });
+
+  // Regulator → Securitizer (SEC oversight)
+  edges.push({
+    id: 'regulator-securitizer',
+    source: 'regulator',
+    target: 'securitizer',
+    type: 'smoothstep',
+    style: { stroke: '#1e40af', strokeWidth: 1, strokeDasharray: '5,5', opacity: 0.3 },
+  });
+
+  // Regulator → Collections (FTC/State AG oversight)
+  edges.push({
+    id: 'regulator-collections',
+    source: 'regulator',
+    target: 'collections',
+    type: 'smoothstep',
+    style: { stroke: '#1e40af', strokeWidth: 1, strokeDasharray: '5,5', opacity: 0.3 },
   });
 
   return edges;
