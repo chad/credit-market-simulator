@@ -118,14 +118,17 @@ export function FlowView({ simulator, eventBus, onSwitchToMarket }: FlowViewProp
       case 'CreditDecisioned':
         if (event.approved && showMoneyFlows) {
           // Loan disbursement: originator -> borrowers
-          createParticle(event.originatorId, 'borrowers', 'money', '$');
+          // Show APR as a percentage
+          const aprPercent = (event.apr * 100).toFixed(1);
+          createParticle(event.originatorId, 'borrowers', 'money', `Loan ${aprPercent}% APR`);
         }
         break;
 
       case 'PaymentPosted':
         if (showMoneyFlows) {
           // Payment: borrowers -> servicer
-          createParticle('borrowers', event.servicerId, 'money', '$');
+          // Show actual payment amount
+          createParticle('borrowers', event.servicerId, 'money', `$${Math.round(event.amount)}`);
         }
         break;
 
@@ -138,18 +141,17 @@ export function FlowView({ simulator, eventBus, onSwitchToMarket }: FlowViewProp
       case 'BureauUpdated':
         if (showInfoFlows) {
           // Score update: bureau -> borrowers (info flow)
-          createParticle('bureau', 'borrowers', 'info', '📊');
+          createParticle('bureau', 'borrowers', 'info', `Score: ${event.score}`);
         }
         break;
 
       case 'LoansSecuritized':
         if (showMoneyFlows) {
           // Loans moving: originator(s) -> securitizer
-          // This event has loanIds but not originator, so we'd need to look them up
-          // For now, just show generic flow from first originator
+          // Show number of loans being securitized
           const state = simulator.getState();
           if (state.originatorMetrics.length > 0) {
-            createParticle(state.originatorMetrics[0].id, 'securitizer', 'money', '📦');
+            createParticle(state.originatorMetrics[0].id, 'securitizer', 'money', `${event.loanIds.length} loans`);
           }
         }
         break;
@@ -157,14 +159,18 @@ export function FlowView({ simulator, eventBus, onSwitchToMarket }: FlowViewProp
       case 'InvestorSubscribed':
         if (showMoneyFlows) {
           // Investment: investor -> securitizer
-          createParticle(event.investorId, 'securitizer', 'money', '$');
+          // Show investment amount
+          const amountK = Math.round(event.amount / 1000);
+          createParticle(event.investorId, 'securitizer', 'money', `$${amountK}K invest`);
         }
         break;
 
       case 'SecurityDistribution':
         if (showMoneyFlows) {
           // Distribution: securitizer -> investor
-          createParticle('securitizer', event.investorId, 'money', '$');
+          // Show total distribution (interest + principal)
+          const total = Math.round(event.interest + event.principal);
+          createParticle('securitizer', event.investorId, 'money', `$${total} pmt`);
         }
         break;
     }
@@ -349,26 +355,41 @@ function ParticleOverlay({ particles, nodes }: { particles: FlowParticle[]; node
 
         return (
           <g key={particle.id}>
+            {particle.label && viewport.zoom > 0.5 && (
+              <>
+                {/* Background rectangle for label */}
+                <rect
+                  x={screenX - (particle.label.length * 3.5 * viewport.zoom)}
+                  y={screenY - 24 * viewport.zoom}
+                  width={particle.label.length * 7 * viewport.zoom}
+                  height={18 * viewport.zoom}
+                  fill="white"
+                  opacity={0.95}
+                  rx={4 * viewport.zoom}
+                  stroke={color}
+                  strokeWidth={1.5}
+                />
+                <text
+                  x={screenX}
+                  y={screenY - 12 * viewport.zoom}
+                  fill={color}
+                  fontSize={Math.max(10, 11 * viewport.zoom)}
+                  fontWeight="700"
+                  textAnchor="middle"
+                  dominantBaseline="middle"
+                >
+                  {particle.label}
+                </text>
+              </>
+            )}
             <circle
               cx={screenX}
               cy={screenY}
-              r={Math.max(4, radius)}
+              r={Math.max(5, radius)}
               fill={color}
-              opacity={0.8}
+              opacity={0.9}
               filter="url(#glow)"
             />
-            {particle.label && viewport.zoom > 0.5 && (
-              <text
-                x={screenX}
-                y={screenY - 12 * viewport.zoom}
-                fill={color}
-                fontSize={Math.max(9, 10 * viewport.zoom)}
-                fontWeight="600"
-                textAnchor="middle"
-              >
-                {particle.label}
-              </text>
-            )}
           </g>
         );
       })}
