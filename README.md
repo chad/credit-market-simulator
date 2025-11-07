@@ -50,17 +50,36 @@ Your credit score (300-850) is calculated based on:
 
 When you apply for credit:
 
-1. Your credit score determines the APR (interest rate)
-   - 760+: ~12% APR (Excellent)
-   - 700-759: ~18% APR (Good)
-   - 640-699: ~24% APR (Fair)
-   - 580-639: ~32% APR (Poor)
-   - Below 580: ~45% APR (Very Poor)
+1. Your credit score and loan type determine the APR (based on 2025 U.S. market rates)
+
+   **Auto Loans:**
+   - 760+: ~6% APR (Super-prime)
+   - 700-759: ~8% APR (Prime)
+   - 640-699: ~12% APR (Near-prime)
+   - 580-639: ~16% APR (Subprime)
+   - Below 580: ~20% APR (Deep subprime)
+
+   **Credit Cards:**
+   - 760+: ~19% APR (Prime cards)
+   - 700-759: ~22% APR (Standard)
+   - 640-699: ~27% APR (Fair credit)
+   - 580-639: ~30% APR (Subprime)
+   - Below 580: ~35% APR (High-risk)
+
+   **Personal Loans:**
+   - 760+: ~10% APR (Prime)
+   - 700-759: ~15% APR (Good credit)
+   - 640-699: ~22% APR (Near-prime)
+   - 580-639: ~28% APR (Subprime)
+   - Below 580: ~34% APR (Deep subprime)
 
 2. Debt-to-income ratio affects approval
    - Must be able to afford monthly payment (≤20% of income)
+   - High DTI (>35%) adds risk premium up to +3%
 
-3. Origination fee (4%) is deducted from disbursement
+3. Legal cap: 36% APR maximum (most state small-loan laws)
+
+4. Origination fee (4%) is deducted from disbursement
 
 ## Quick Start
 

@@ -37,16 +37,35 @@ export class Originator {
     const score = rec.score;
     const dti = b.monthlyExpenses / Math.max(1, b.monthlyIncome);
 
-    // Base APR by score bucket
+    // Base APR by score bucket and loan type (2025 U.S. market rates)
     let baseAPR: number;
-    if (score >= 760) baseAPR = 0.12;
-    else if (score >= 700) baseAPR = 0.18;
-    else if (score >= 640) baseAPR = 0.24;
-    else if (score >= 580) baseAPR = 0.32;
-    else baseAPR = 0.45;
 
-    // Adjust for DTI
-    const apr = Math.min(0.60, baseAPR + Math.max(0, dti - 0.35) * 0.5);
+    if (type === 'Auto') {
+      // Auto loans: 5-20% range
+      if (score >= 760) baseAPR = 0.06;       // Super-prime: 6%
+      else if (score >= 700) baseAPR = 0.08;  // Prime: 8%
+      else if (score >= 640) baseAPR = 0.12;  // Near-prime: 12%
+      else if (score >= 580) baseAPR = 0.16;  // Subprime: 16%
+      else baseAPR = 0.20;                    // Deep subprime: 20%
+    } else if (type === 'CreditCard') {
+      // Credit cards: 18-36% range
+      if (score >= 760) baseAPR = 0.19;       // Prime cards: 19%
+      else if (score >= 700) baseAPR = 0.22;  // Standard cards: 22%
+      else if (score >= 640) baseAPR = 0.27;  // Fair credit: 27%
+      else if (score >= 580) baseAPR = 0.30;  // Subprime cards: 30%
+      else baseAPR = 0.35;                    // High-risk cards: 35%
+    } else {
+      // Personal loans: 8-36% range
+      if (score >= 760) baseAPR = 0.10;       // Prime personal: 10%
+      else if (score >= 700) baseAPR = 0.15;  // Good credit: 15%
+      else if (score >= 640) baseAPR = 0.22;  // Near-prime: 22%
+      else if (score >= 580) baseAPR = 0.28;  // Subprime: 28%
+      else baseAPR = 0.34;                    // Deep subprime: 34%
+    }
+
+    // Adjust for DTI (high debt-to-income adds 0-3% risk premium)
+    const dtiPenalty = Math.max(0, (dti - 0.35)) * 0.06;
+    const apr = Math.min(0.36, baseAPR + dtiPenalty); // Cap at 36% (legal limit in most states)
 
     // Simple affordability: max payment 20% income
     const maxMonthlyPay = b.monthlyIncome * 0.2;
