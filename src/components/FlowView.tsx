@@ -86,24 +86,41 @@ export function FlowView({ simulator, eventBus, onSwitchToMarket }: FlowViewProp
     return () => clearInterval(updateInterval);
   }, [simulator]);
 
-  // Animate particles
+  // Animate particles with requestAnimationFrame for better performance
   useEffect(() => {
     if (!isAnimating) return;
 
-    const animationInterval = setInterval(() => {
-      setParticles((prev) => {
-        const updated = prev
-          .map((p) => ({
-            ...p,
-            progress: p.progress + 0.02, // 2% per frame (50 frames = 1 second)
-          }))
-          .filter((p) => p.progress < 1.0); // Remove completed particles
+    let animationFrameId: number;
+    let lastTime = Date.now();
 
-        return updated;
-      });
-    }, 20); // 50 FPS
+    const animate = () => {
+      const now = Date.now();
+      const delta = now - lastTime;
 
-    return () => clearInterval(animationInterval);
+      // Target ~30 FPS instead of 50 FPS (33ms per frame)
+      if (delta >= 33) {
+        lastTime = now;
+
+        setParticles((prev) => {
+          // Update progress and filter completed particles
+          const updated = prev
+            .map((p) => ({
+              ...p,
+              progress: p.progress + 0.03, // 3% per frame (~33 frames = 1 second)
+            }))
+            .filter((p) => p.progress < 1.0); // Remove completed particles
+
+          // Limit to 100 particles max to prevent performance issues
+          // Keep the most recent particles
+          return updated.slice(-100);
+        });
+      }
+
+      animationFrameId = requestAnimationFrame(animate);
+    };
+
+    animationFrameId = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(animationFrameId);
   }, [isAnimating]);
 
   const handleFlowEvent = (event: DomainEvent) => {
@@ -177,17 +194,24 @@ export function FlowView({ simulator, eventBus, onSwitchToMarket }: FlowViewProp
   };
 
   const createParticle = (sourceId: string, targetId: string, type: 'money' | 'info', label?: string, amount?: number) => {
-    const particle: FlowParticle = {
-      id: `particle-${Date.now()}-${Math.random()}`,
-      sourceId,
-      targetId,
-      progress: 0,
-      type,
-      label,
-      amount,
-    };
+    setParticles((prev) => {
+      // Throttle: Don't create new particles if we're already at max capacity
+      if (prev.length >= 100) {
+        return prev;
+      }
 
-    setParticles((prev) => [...prev, particle]);
+      const particle: FlowParticle = {
+        id: `particle-${Date.now()}-${Math.random()}`,
+        sourceId,
+        targetId,
+        progress: 0,
+        type,
+        label,
+        amount,
+      };
+
+      return [...prev, particle];
+    });
   };
 
   const updateNodesFromSimulator = () => {
